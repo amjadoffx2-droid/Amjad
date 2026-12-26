@@ -4213,5 +4213,116 @@ let last_=performance.now();
 })();
 })();
 </script>
+<style>
+#kwVcBtn{position:fixed;right:10px;top:calc(232px + env(safe-area-inset-top));z-index:6;width:48px;height:48px;border-radius:50%;font-size:22px;padding:0}
+#kwVcBtn.live{outline:3px solid #2fbf62}
+#kwTalk{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(26px + env(safe-area-inset-bottom));z-index:60;padding:14px 22px;border-radius:30px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:#17435a}
+#kwTalk.on{background:#2fbf62}
+#kwTalk.hide{display:none}
+#kwVc .row2{display:flex;gap:8px}
+#kwVc .row2>*{flex:1;min-width:0}
+#kwVc input{padding:10px;text-transform:uppercase;text-align:center;font:700 18px monospace}
+#kwCode{font:800 24px monospace;text-align:center;letter-spacing:3px;user-select:text;-webkit-user-select:text}
+@media (orientation:landscape) and (max-height:520px){#kwVcBtn{right:122px!important;top:calc(124px + env(safe-area-inset-top))!important}}
+</style>
+<script>
+/* ---------- Sprachchat: nur mit Freunden (geheimer Raum-Code), WebRTC direkt, Signale über Supabase ---------- */
+(()=>{
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
+const KD=window.KWD,MAX=3,ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+const peers=new Map();let channel=null,stream=null,code='',myId='',name='Spieler',joining=false;
+/* Fenster */
+const modal=el('div','kwModal hide'),sheet=el('div','kwSheet');modal.id='kwVc';modal.append(sheet);document.body.append(modal);
+const head=el('div','row2'),title=el('b','','🎤 Sprachchat mit Freunden'),x=el('button','','✕');x.style.flex='0 0 48px';head.append(title,x);
+const warn=el('p','','Gib den Code nur echten Freunden, die du kennst. Nie Adresse, Schule oder Telefon nennen.');
+const start=el('button','go','➕ Neuer Raum'),row=el('div','row2'),input=el('input'),joinB=el('button','on','Beitreten');input.maxLength=8;input.placeholder='CODE';input.dir='ltr';row.append(input,joinB);
+const inside=el('div'),codeEl=el('div');codeEl.id='kwCode';codeEl.setAttribute('data-raw','');
+const copy=el('button','','📋 Code kopieren'),list=el('div'),leaveB=el('button','','📴 Verlassen');inside.style.cssText='display:flex;flex-direction:column;gap:8px';inside.append(codeEl,copy,list,leaveB);
+const status=el('p');sheet.append(head,warn,start,row,inside,status);
+const talk=el('button','hide','🎤 Halten zum Sprechen');talk.id='kwTalk';document.body.append(talk);
+const btn=el('button','','🎤');btn.id='kwVcBtn';btn.title='Sprachchat';$('play').append(btn);
+const menuB=el('button','','🎤 Sprachchat');menuB.style.padding='14px';(document.querySelector('.menuGrid')||$('accountBtn').parentNode).append(menuB);
+const open=()=>{draw();modal.classList.remove('hide');};btn.onclick=menuB.onclick=open;x.onclick=()=>modal.classList.add('hide');
+const info=t=>status.textContent=t;
+function draw(){
+  const on=!!channel;start.style.display=row.style.display=on?'none':'';inside.style.display=on?'flex':'none';codeEl.textContent=code;
+  btn.classList.toggle('live',on);talk.classList.toggle('hide',!on);
+  list.replaceChildren(...[...peers.values()].map(p=>{const r=el('div','row2'),n=el('span','',(p.pc.connectionState=='connected'?'🟢 ':'🟡 ')+p.name),m=el('button','',p.audio.muted?'🔇 Stumm':'🔊 Hören');
+    n.setAttribute('data-raw','');m.style.flex='0 0 120px';m.onclick=()=>{p.audio.muted=!p.audio.muted;draw();};r.append(n,m);return r;}));
+  if(on&&!peers.size)list.append(el('p','','Warte auf Freunde …'));
+}
+const send=(t,to,data)=>channel?.send({type:'broadcast',event:'vc',payload:{t,to,from:myId,name,data}});
+function drop(id){const p=peers.get(id);if(!p)return;peers.delete(id);p.pc.close();p.audio.srcObject=null;p.audio.remove();draw();}
+function peer(id,n){
+  let p=peers.get(id);if(p)return p;
+  if(peers.size>=MAX)return null;
+  const pc=new RTCPeerConnection(ICE),audio=el('audio');audio.autoplay=true;audio.setAttribute('playsinline','');document.body.append(audio);
+  p={pc,audio,name:String(window.kwClean?.(n)??n).slice(0,20),queue:[]};peers.set(id,p);
+  stream.getTracks().forEach(tr=>pc.addTrack(tr,stream));
+  pc.onicecandidate=e=>{if(e.candidate)send('ice',id,e.candidate.toJSON());};
+  pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>info('Tippe einmal auf den Bildschirm, damit du die anderen hörst.'));};
+  pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(pc.connectionState)){info('Verbindung zu einem Freund verloren.');drop(id);}else draw();};
+  draw();return p;
+}
+document.addEventListener('pointerdown',()=>{for(const p of peers.values())if(p.audio.paused&&p.audio.srcObject)p.audio.play().catch(()=>{});});
+async function receive(m){
+  if(!m||typeof m.from!='string'||m.from==myId||(m.to&&m.to!=myId)||!stream)return;
+  try{
+    if(m.t=='bye')return drop(m.from);
+    if(m.t=='hello'){drop(m.from);const p=peer(m.from,m.name);if(!p)return;await p.pc.setLocalDescription(await p.pc.createOffer());return void send('offer',m.from,p.pc.localDescription.toJSON());}
+    if(m.t=='offer'){const p=peer(m.from,m.name);if(!p)return;await p.pc.setRemoteDescription(m.data);await p.pc.setLocalDescription(await p.pc.createAnswer());send('answer',m.from,p.pc.localDescription.toJSON());}
+    else if(m.t=='answer'){const p=peers.get(m.from);if(!p)return;await p.pc.setRemoteDescription(m.data);}
+    else if(m.t=='ice'){const p=peers.get(m.from)||peer(m.from,m.name);if(!p)return;if(!p.pc.remoteDescription)return void p.queue.push(m.data);await p.pc.addIceCandidate(m.data);return;}
+    const p=peers.get(m.from);if(p?.pc.remoteDescription)for(const c of p.queue.splice(0))await p.pc.addIceCandidate(c);
+  }catch(e){console.warn('vc',e);}
+}
+function leave(){
+  if(channel){send('bye');cloudClient.removeChannel(channel);channel=null;}
+  [...peers.keys()].forEach(drop);stream?.getTracks().forEach(t=>t.stop());stream=null;code='';mic(false);info('');draw();
+}
+async function join(c){
+  if(joining||channel)return;
+  if(!/^[A-Z2-9]{8}$/.test(c))return info('Der Code hat 8 Zeichen.');
+  joining=true;info('Verbinde …');
+  try{
+    await cloudReady();
+    const{data:{session}}=await cloudClient.auth.getSession(),u=session?.user;
+    if(!u||u.is_anonymous)info('Für den Sprachchat bitte unter ⚙️ Einstellungen anmelden.');
+    else if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)info('Dieser Browser kann hier kein Mikrofon nutzen. Öffne das Spiel in Safari oder Chrome.');
+    else{
+      try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});}
+      catch(_){info('Mikrofon nicht erlaubt.');joining=false;return;}
+      mic(false);
+      const{data}=await cloudClient.from('profiles').select('username').eq('id',u.id).maybeSingle();name=(data?.username||'Spieler').slice(0,20);
+      code=c;myId=Math.random().toString(36).slice(2,10);
+      channel=cloudClient.channel('kw-vc-'+c,{config:{broadcast:{self:false}}}).on('broadcast',{event:'vc'},e=>receive(e.payload)).subscribe(st=>{if(st=='SUBSCRIBED'){send('hello');info('');}if(st=='CHANNEL_ERROR'){leave();info('Keine Verbindung.');}});
+      draw();
+    }
+  }catch(_){leave();info('Keine Verbindung.');}
+  joining=false;
+}
+start.onclick=()=>{const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';join([...crypto.getRandomValues(new Uint8Array(8))].map(v=>abc[v%32]).join(''));};
+joinB.onclick=()=>join(input.value.trim().toUpperCase());
+input.onkeydown=e=>{e.stopPropagation();if(e.key=='Enter')joinB.onclick();};input.onkeyup=e=>e.stopPropagation();
+copy.onclick=()=>navigator.clipboard?.writeText(code).then(()=>info('Code kopiert.'),()=>{});
+leaveB.onclick=leave;
+/* Mikrofon ist nur offen, solange der Knopf (am PC: Taste N) gehalten wird */
+function mic(on){stream?.getAudioTracks().forEach(t=>t.enabled=on);talk.classList.toggle('on',on&&!!stream);}
+talk.onpointerdown=e=>{e.preventDefault();talk.setPointerCapture?.(e.pointerId);mic(true);};
+talk.onpointerup=talk.onpointercancel=talk.onlostpointercapture=()=>mic(false);
+talk.oncontextmenu=e=>e.preventDefault();
+addEventListener('keydown',e=>{if(e.key.toLowerCase()=='n'&&!/INPUT|TEXTAREA/.test(e.target.tagName))mic(true);});
+addEventListener('keyup',e=>{if(e.key.toLowerCase()=='n')mic(false);});
+addEventListener('blur',()=>mic(false));document.addEventListener('visibilitychange',()=>mic(false));
+addEventListener('pagehide',leave);
+Object.assign(KD,{'🎤 Sprachchat':['🎤 Voice chat','🎤 دردشة صوتية'],'🎤 Sprachchat mit Freunden':['🎤 Voice chat with friends','🎤 صوت مع الأصدقاء'],
+ 'Gib den Code nur echten Freunden, die du kennst. Nie Adresse, Schule oder Telefon nennen.':['Only give the code to real friends you know. Never say your address, school or phone.','انطِ الكود بس لأصدقائك اللي تعرفهم. لا تكول عنوانك أو مدرستك أو رقمك.'],
+ '➕ Neuer Raum':['➕ New room','➕ غرفة جديدة'],'Beitreten':['Join','انضم'],'📋 Code kopieren':['📋 Copy code','📋 نسخ الكود'],'📴 Verlassen':['📴 Leave','📴 اطلع'],'🎤 Halten zum Sprechen':['🎤 Hold to talk','🎤 اضغط وتكلم'],
+ '🔇 Stumm':['🔇 Muted','🔇 مكتوم'],'🔊 Hören':['🔊 Hearing','🔊 مسموع'],'Warte auf Freunde …':['Waiting for friends …','بانتظار الأصدقاء …'],'Der Code hat 8 Zeichen.':['The code has 8 characters.','الكود 8 أحرف.'],'Verbinde …':['Connecting …','جاري الاتصال …'],
+ 'Für den Sprachchat bitte unter ⚙️ Einstellungen anmelden.':['Sign in under ⚙️ Settings to use voice chat.','سجّل دخول من ⚙️ الإعدادات حتى تستخدم الصوت.'],'Mikrofon nicht erlaubt.':['Microphone not allowed.','المايك مو مسموح.'],'Keine Verbindung.':['No connection.','ماكو اتصال.'],'Code kopiert.':['Code copied.','انسخ الكود.'],
+ 'Verbindung zu einem Freund verloren.':['Lost connection to a friend.','انقطع الاتصال بصديق.'],'Tippe einmal auf den Bildschirm, damit du die anderen hörst.':['Tap the screen once to hear the others.','المس الشاشة مرة حتى تسمعهم.'],'Dieser Browser kann hier kein Mikrofon nutzen. Öffne das Spiel in Safari oder Chrome.':['This browser cannot use the microphone here. Open the game in Safari or Chrome.','هذا المتصفح ما يشغّل المايك هنا. افتح اللعبة بـ Safari أو Chrome.']});
+draw();
+})();
+</script>
 </body>
 </html>

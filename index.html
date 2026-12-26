@@ -4168,12 +4168,12 @@ function receive(m){
   if(!m||typeof m.i!='string'||m.i==myId||![m.x,m.y,m.z,m.r].every(v=>Number.isFinite(v)&&Math.abs(v)<2000))return;
   let o=others.get(m.i);
   if(m.bye){drop(m.i);return;}
-  if(!o){if(others.size>=12)return;const skin=SKINS.some(k=>k.id==m.s)?m.s:'klassisch',a=makeAvatar(skin),n=clean_(String(m.n||''));a.add(tag(n));a.position.set(m.x,m.y,m.z);scene.add(a);o={a,walk:0};others.set(m.i,o);say_('🌐 '+n+' ist da');}
+  if(!o){if(others.size>=12)return;const skin=SKINS.some(k=>k.id==m.s)||/^L(-\d{1,2}){7}$/.test(m.s)?m.s:'klassisch',a=makeAvatar(skin),n=clean_(String(m.n||''));a.add(tag(n));a.position.set(m.x,m.y,m.z);scene.add(a);o={a,walk:0};others.set(m.i,o);say_('🌐 '+n+' ist da');}
   o.to=[m.x,m.y,m.z,m.r];o.seen=performance.now();
 }
 function send(extra){
   if(!channel||!P)return;
-  channel.send({type:'broadcast',event:'p',payload:{i:myId,n:name,s:store.outfit,x:q(P.x),y:q(P.y),z:q(P.z),r:q(avatar?.rotation.y||0),...extra}});
+  channel.send({type:'broadcast',event:'p',payload:{i:myId,n:name,s:store.look||store.outfit,x:q(P.x),y:q(P.y),z:q(P.z),r:q(avatar?.rotation.y||0),...extra}});
 }
 function leaveRoom(){
   if(channel){send({bye:1});cloudClient?.removeChannel(channel);channel=null;}
@@ -4187,17 +4187,23 @@ async function join(){
     if(!u||u.is_anonymous){want=false;say_('Für Online bitte unter ⚙️ Einstellungen anmelden.');}
     else{
       const{data}=await cloudClient.from('profiles').select('username').eq('id',u.id).maybeSingle();name=clean_(data?.username||'Spieler');
-      room='kw-room-'+String(level.name||'welt').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40);
+      room=roomName();
       channel=cloudClient.channel(room,{config:{broadcast:{self:false}}}).on('broadcast',{event:'p'},e=>receive(e.payload)).subscribe(st=>{if(st=='SUBSCRIBED')send();if(st=='CHANNEL_ERROR')say_('Keine Verbindung.');});
     }
   }catch(_){want=false;say_('Keine Verbindung.');}
   busy=false;
 }
-btn.onclick=()=>{want=!want;if(!want)leaveRoom();};
+let priv='';
+const roomName=()=>'kw-room-'+String(level.name||'welt').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40)+(priv?'-p-'+priv:'');
+btn.onclick=()=>{
+  if(want){want=false;leaveRoom();return;}
+  const c=prompt('Privater Server: gleichen Code wie dein Freund eingeben. Leer lassen = offener Server.','');
+  if(c===null)return;priv=c.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12);want=true;
+};
 /* senden: höchstens 7x pro Sekunde, im Stand nur alle 2 s */
 setInterval(()=>{
   const playing=mode=='play'&&P&&level;
-  if(channel&&(!playing||!want||!room.endsWith(String(level.name||'welt').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,40))))leaveRoom();
+  if(channel&&(!playing||!want||room!=roomName()))leaveRoom();
   if(want&&playing&&!channel)join();
   const label=!want?'🌐 Offline':channel?'🟢 Online · '+(others.size+1):'🌐 …';if(btn.textContent!=label)btn.textContent=label;
   if(!channel)return;
@@ -4322,6 +4328,148 @@ Object.assign(KD,{'🎤 Sprachchat':['🎤 Voice chat','🎤 دردشة صوتي
  'Für den Sprachchat bitte unter ⚙️ Einstellungen anmelden.':['Sign in under ⚙️ Settings to use voice chat.','سجّل دخول من ⚙️ الإعدادات حتى تستخدم الصوت.'],'Mikrofon nicht erlaubt.':['Microphone not allowed.','المايك مو مسموح.'],'Keine Verbindung.':['No connection.','ماكو اتصال.'],'Code kopiert.':['Code copied.','انسخ الكود.'],
  'Verbindung zu einem Freund verloren.':['Lost connection to a friend.','انقطع الاتصال بصديق.'],'Tippe einmal auf den Bildschirm, damit du die anderen hörst.':['Tap the screen once to hear the others.','المس الشاشة مرة حتى تسمعهم.'],'Dieser Browser kann hier kein Mikrofon nutzen. Öffne das Spiel in Safari oder Chrome.':['This browser cannot use the microphone here. Open the game in Safari or Chrome.','هذا المتصفح ما يشغّل المايك هنا. افتح اللعبة بـ Safari أو Chrome.']});
 draw();
+})();
+</script>
+<style>
+#kwShop canvas{display:block;margin:0 auto;background:linear-gradient(#3a5f8a,#16263f);border-radius:14px}
+#kwShop .row2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#kwShop .row2>*{flex:1;min-width:0}
+#kwShop .sw2{flex:0 0 30px;height:30px;padding:0;border:3px solid transparent;border-radius:8px}
+#kwShop .sw2.on{border-color:#fff}
+#kwShop input,#kwShop select{padding:9px}
+#kwShop .card2{background:#ffffff12;border-radius:12px;padding:8px}
+</style>
+<script>
+/* ---------- Look-Designer (nur fertige Teile, keine eigenen Bilder) und Shop ---------- */
+(()=>{
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
+const KD=window.KWD,isLook=s=>typeof s=='string'&&/^L(-\d{1,2}){7}$/.test(s);
+const CLOTH=['#d9483b','#ff8c1a','#ffcc33','#4caf50','#2e7d32','#19d3ff','#3b82f6','#1d3f8f','#b04bff','#ff8ac6','#f5f5f5','#9ea7b8','#2b3147','#151515','#8d6e63','#c2a46b'];
+const SKIN=['#ffe0bd','#ffd9a0','#e8b88a','#c68642','#8d5524','#5c3a21'];
+const HAIR=['#151515','#4a2f1b','#8d5a3b','#d9a84e','#c8452c','#f5f5f5','#3b82f6','#ff8ac6'];
+const HSTYLE=['Glatze','Kurz','Lang','Irokese','Locken','Zopf'],HAT=['Kein Hut','Kappe','Helm','Krone','Kopfhörer'],PRINT=['Ohne','Streifen','Stern','Herz','Blitz','Gürtel'];
+const parse=c=>c.split('-').slice(1).map(Number);
+const at=(list,i)=>list[i]!==undefined?i:0;
+const clean_=c=>{const v=parse(c);return{shirt:CLOTH[at(CLOTH,v[0])],pants:CLOTH[at(CLOTH,v[1])],skin:SKIN[at(SKIN,v[2])],style:at(HSTYLE,v[3]),hair:HAIR[at(HAIR,v[4])],hat:at(HAT,v[5]),print:at(PRINT,v[6])};};
+
+/* 3D-Figur */
+function lookAvatar(code){
+  const k=clean_(code),g=new THREE.Group(),part=(w,h,d,c,x,y,z=0)=>{const m=new THREE.Mesh(boxGeo,mat(c,false));m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;g.add(m);};
+  part(1,.95,.5,k.shirt,0,1.35);part(1.02,.14,.52,'#222222',0,.95);part(.75,.7,.7,k.skin,0,2.2);
+  part(.11,.14,.05,'#222222',-.17,2.27,.36);part(.11,.14,.05,'#222222',.17,2.27,.36);part(.35,.07,.05,'#222222',0,2.03,.36);
+  const h=k.hair,s=k.style;
+  if(s==1||s==2||s==5){part(.82,.22,.78,h,0,2.62);part(.82,.5,.15,h,0,2.35,-.38);}
+  if(s==2){part(.84,1,.16,h,0,2.05,-.42);part(.14,.8,.7,h,-.43,2.2);part(.14,.8,.7,h,.43,2.2);}
+  if(s==3){part(.18,.45,.8,h,0,2.75);}
+  if(s==4)for(let i=0;i<9;i++)part(.32,.3,.32,h,(i%3-1)*.29,2.62+(i%2)*.08,(Math.floor(i/3)-1)*.27);
+  if(s==5)part(.26,.9,.26,h,0,1.95,-.55);
+  if(k.hat==1){part(.86,.22,.82,k.shirt,0,2.78);part(.6,.08,.34,k.shirt,0,2.7,.54);}
+  if(k.hat==2){part(.95,.4,.9,'#6b7a3a',0,2.72);}
+  if(k.hat==3){part(.8,.18,.75,'#ffd21f',0,2.82);for(const x of[-.3,0,.3])part(.14,.3,.14,'#ffd21f',x,3.02,.28);}
+  if(k.hat==4){part(.95,.1,.14,'#151515',0,2.78);for(const x of[-.46,.46])part(.16,.36,.36,'#d9483b',x,2.25);}
+  const P_='#ffffff';
+  if(k.print==1)for(const y of[1.15,1.45,1.7])part(1.01,.1,.52,P_,0,y);
+  if(k.print==2){part(.4,.12,.04,'#ffd21f',0,1.45,.27);part(.12,.4,.04,'#ffd21f',0,1.45,.27);}
+  if(k.print==3){part(.18,.18,.04,'#ff4d6d',-.1,1.55,.27);part(.18,.18,.04,'#ff4d6d',.1,1.55,.27);part(.26,.2,.04,'#ff4d6d',0,1.4,.27);}
+  if(k.print==4){part(.14,.3,.04,'#ffd21f',.07,1.6,.27);part(.3,.1,.04,'#ffd21f',0,1.45,.27);part(.14,.3,.04,'#ffd21f',-.07,1.28,.27);}
+  if(k.print==5){part(1.03,.16,.54,'#8d6e63',0,1.05);part(.2,.14,.05,'#ffd21f',0,1.05,.29);}
+  const limb=(x,y,c,w,end)=>{const p=new THREE.Group();p.position.set(x,y,0);const m=new THREE.Mesh(boxGeo,mat(c,false));m.scale.set(w,.9,.45);m.position.y=-.43;m.castShadow=true;p.add(m);
+    const f=new THREE.Mesh(boxGeo,mat(end,false));f.scale.set(w+.03,.22,.5);f.position.y=-.78;p.add(f);g.add(p);return p;};
+  g.legs=[limb(-.26,.9,k.pants,.46,'#151515'),limb(.26,.9,k.pants,.46,'#151515')];
+  g.arms=[limb(-.68,1.8,k.shirt,.32,k.skin),limb(.68,1.8,k.shirt,.32,k.skin)];
+  return g;
+}
+const oldAvatar=makeAvatar;
+makeAvatar=id=>{const code=isLook(id)?id:id===undefined&&isLook(store.look)?store.look:null;return code?lookAvatar(code):oldAvatar(id);};
+/* Wer im Skin-Menü etwas anderes wählt, legt den eigenen Look ab */
+let lastOutfit=store.outfit;
+setInterval(()=>{if(store.outfit!==lastOutfit){lastOutfit=store.outfit;store.look=null;persist();}},400);
+
+/* Vorschau 2D */
+function picture(code,size=1){
+  const k=clean_(code),c=el('canvas');c.width=110*size;c.height=150*size;const g=c.getContext('2d');if(!g)return c;g.scale(size,size);
+  const r=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h);};
+  const s=k.style,h=k.hair;
+  if(s==2)r(31,24,48,44,h);if(s==5)r(72,30,11,42,h);
+  r(37,100,17,40,k.pants);r(56,100,17,40,k.pants);r(37,134,17,6,'#151515');r(56,134,17,6,'#151515');
+  r(33,62,44,40,k.shirt);r(19,62,13,38,k.shirt);r(78,62,13,38,k.shirt);r(19,92,13,10,k.skin);r(78,92,13,10,k.skin);r(33,97,44,5,'#222222');
+  r(37,28,36,34,k.skin);r(45,40,5,6,'#222');r(60,40,5,6,'#222');r(47,52,16,3,'#222');
+  if(s==1||s==2||s==5)r(35,22,40,11,h);if(s==3)r(50,10,10,22,h);if(s==4)for(let i=0;i<5;i++){g.fillStyle=h;g.beginPath();g.arc(38+i*9,27,8,0,7);g.fill();}
+  if(k.hat==1){r(35,17,40,12,k.shirt);r(60,26,24,5,k.shirt);}if(k.hat==2)r(33,15,44,17,'#6b7a3a');if(k.hat==3){r(37,18,36,8,'#ffd21f');for(const x of[39,52,65])r(x,8,6,10,'#ffd21f');}if(k.hat==4){r(33,18,44,5,'#151515');r(29,36,9,17,'#d9483b');r(72,36,9,17,'#d9483b');}
+  if(k.print==1)for(const y of[68,78,88])r(33,y,44,4,'#fff');if(k.print==2){r(46,77,18,6,'#ffd21f');r(52,71,6,18,'#ffd21f');}if(k.print==3){r(46,72,8,8,'#ff4d6d');r(56,72,8,8,'#ff4d6d');r(49,78,12,9,'#ff4d6d');}if(k.print==4){r(55,68,7,13,'#ffd21f');r(48,78,14,5,'#ffd21f');r(48,81,7,13,'#ffd21f');}if(k.print==5){r(33,92,44,7,'#8d6e63');r(51,92,8,7,'#ffd21f');}
+  return c;
+}
+
+/* Fenster */
+const modal=el('div','kwModal hide'),sheet=el('div','kwSheet');modal.id='kwShop';modal.append(sheet);document.body.append(modal);
+const head=el('div','row2'),title=el('b','','🛍 Shop & Look'),coinsEl=el('span'),x=el('button','','✕');x.style.flex='0 0 48px';head.append(title,coinsEl,x);
+const tabs=el('div','row2'),body=el('div'),msg=el('p');body.style.cssText='display:flex;flex-direction:column;gap:8px';
+sheet.append(head,tabs,body,msg);x.onclick=()=>modal.classList.add('hide');
+const info=t=>msg.textContent=t;
+let tab='design',draft=isLook(store.look)?parse(store.look):[0,12,1,1,1,0,0],uid=null,turn=0;
+const code=()=>'L-'+draft.join('-');
+const wear=c=>{store.look=c;persist();info(c?'Angezogen ✓ Starte eine Welt, um dich zu sehen.':'Standard-Skin ✓');};
+async function member(){
+  await cloudReady();const{data:{session}}=await cloudClient.auth.getSession(),u=session?.user;
+  if(!u||u.is_anonymous){info('Für den Shop bitte unter ⚙️ Einstellungen anmelden.');return null;}return uid=u.id;
+}
+const nice=e=>{const m=e?.message||'';return/abgeholt|wenig|schon|Höchstens|Betrag|möglich|gefunden|anmelden/.test(m)?m:/does not exist|schema cache|PGRST/.test(m+e?.code)?'Der Shop ist noch nicht eingerichtet (SQL-Datei fehlt).':'Keine Verbindung.';};
+async function call(fn,args){
+  if(!await member())return null;
+  const{data,error}=await cloudClient.rpc(fn,args);if(error){info(nice(error));return null;}return{data};
+}
+async function balance(){try{const r=await call('kw_wallet');coinsEl.textContent=r?'🪙 '+r.data:'';}catch(_){info('Keine Verbindung.');}}
+const chooser=(label,list,i,colors)=>{
+  const row=el('div','row2'),name=el('span','',label);name.style.flex='0 0 64px';row.append(name);
+  if(colors)list.forEach((c,j)=>{const b=el('button','sw2'+(draft[i]==j?' on':''));b.style.background=c;b.setAttribute('aria-label',label+' '+(j+1));b.onclick=()=>{draft[i]=j;draw();};row.append(b);});
+  else{const b=el('button','',list[draft[i]]||list[0]);b.onclick=()=>{draft[i]=(draft[i]+1)%list.length;draw();};row.append(b);}
+  return row;
+};
+function design(){
+  const name=el('input');name.maxLength=20;name.placeholder='Name für den Shop';name.onkeydown=name.onkeyup=e=>e.stopPropagation();
+  const price=el('input');price.type='number';price.min=0;price.max=1000;price.value=20;price.style.flex='0 0 90px';
+  const row=el('div','row2');row.append(name,price);
+  const on=el('button','go','👕 Anziehen'),off=el('button','','Standard-Skin'),pub=el('button','on','🛒 Im Shop verkaufen');on.onclick=()=>wear(code());off.onclick=()=>wear(null);
+  const r1=el('div','row2');r1.append(on,off);
+  pub.onclick=async()=>{const n=name.value.trim();if(n.length<2)return info('Gib einen Namen ein.');pub.disabled=true;
+    const r=await call('kw_publish',{p_name:n,p_look:code(),p_price:Math.max(0,Math.min(1000,Math.round(+price.value||0)))});pub.disabled=false;if(r)info('Im Shop ✓ Du bekommst 90 % von jedem Verkauf.');};
+  body.replaceChildren(picture(code(),1.3),chooser('Haut',SKIN,2,1),chooser('Frisur',HSTYLE,3),chooser('Haare',HAIR,4,1),chooser('Shirt',CLOTH,0,1),chooser('Hose',CLOTH,1,1),chooser('Hut',HAT,5),chooser('Muster',PRINT,6),r1,row,pub);
+}
+async function shop(){
+  body.replaceChildren(el('p','','…'));const my=++turn;
+  if(!await member()){body.replaceChildren();return;}
+  const[items,owned]=await Promise.all([cloudClient.from('kw_items').select('id,creator,name,look,price').order('id',{ascending:false}).limit(40),cloudClient.from('kw_owned').select('item_id')]);
+  if(my!=turn||tab!='shop')return;
+  if(items.error){body.replaceChildren();return info(nice(items.error));}
+  const have=new Set((owned.data||[]).map(o=>o.item_id));
+  body.replaceChildren(...items.data.filter(i=>isLook(i.look)).map(i=>{
+    const card=el('div','row2 card2'),pic=picture(i.look,.6),text=el('div'),n=el('b','',i.name),mine=have.has(i.id)||i.creator==uid;pic.style.flex='0 0 66px';n.setAttribute('data-raw','');
+    text.append(n,el('div','','🪙 '+i.price));
+    const b=el('button',mine?'go':'on',mine?'👕 Anziehen':'Kaufen');b.style.flex='0 0 104px';
+    b.onclick=async()=>{if(mine)return wear(i.look);if(!confirm('🪙 '+i.price+' – Kaufen?'))return;b.disabled=true;const r=await call('kw_buy',{p_item:i.id});if(r){info('Gekauft ✓');balance();shop();}else b.disabled=false;};
+    card.append(pic,text,b);
+    if(i.creator!=uid){const rep=el('button','','⚑');rep.style.flex='0 0 40px';rep.onclick=async()=>{if(await call('kw_report_item',{p_item:i.id})){info('Gemeldet.');card.remove();}};card.append(rep);}
+    return card;}));
+  if(!body.children.length)body.append(el('p','','Noch keine Looks. Sei der Erste!'));
+}
+async function coins(){
+  const d=el('button','go','🎁 Tagesgeschenk +50');d.onclick=async()=>{const r=await call('kw_daily');if(r){info('+50 🪙');balance();}};
+  body.replaceChildren(d,el('p','','Spielmünzen, kein echtes Geld. Beim Kaufen und Unterstützen bekommt der Ersteller 90 %.'),el('b','','Map-Bauer unterstützen'));
+  const my=++turn;if(!await member())return;
+  const{data,error}=await cloudClient.from('community_maps').select('id,user_id,title').eq('is_public',true).order('plays',{ascending:false}).limit(20);
+  if(my!=turn||tab!='coins'||error)return;
+  for(const m of data.filter(m=>m.user_id!=uid)){const row=el('div','row2 card2'),n=el('span','',String(window.kwClean?.(m.title)??m.title).slice(0,30)),b=el('button','','🪙 10 geben');n.setAttribute('data-raw','');b.style.flex='0 0 120px';
+    b.onclick=async()=>{b.disabled=true;if(await call('kw_tip',{p_map:m.id,p_amount:10})){info('Danke! Der Map-Bauer bekommt 9 🪙.');balance();}b.disabled=false;};row.append(n,b);body.append(row);}
+}
+const VIEWS={design,shop,coins};
+function draw(){
+  tabs.replaceChildren(...[['design','✂️ Designer'],['shop','🛒 Shop'],['coins','🪙 Münzen']].map(([k,t])=>{const b=el('button',tab==k?'on':'',t);b.onclick=()=>{tab=k;turn++;info('');draw();};return b;}));
+  Promise.resolve(VIEWS[tab]()).catch(()=>info('Keine Verbindung.'));
+}
+const open=()=>{modal.classList.remove('hide');info('');draw();balance();};
+const menuB=el('button','','🛍 Shop & Look');menuB.style.padding='14px';(document.querySelector('.menuGrid')||$('accountBtn').parentNode).append(menuB);menuB.onclick=open;
+const ar={'🛍 Shop & Look':'🛍 المحل والشكل','✂️ Designer':'✂️ المصمم','🛒 Shop':'🛒 المحل','🪙 Münzen':'🪙 العملات','👕 Anziehen':'👕 البس','Standard-Skin':'الشكل العادي','🛒 Im Shop verkaufen':'🛒 بيعه بالمحل','Haut':'البشرة','Frisur':'التسريحة','Haare':'الشعر','Shirt':'القميص','Hose':'البنطلون','Hut':'القبعة','Muster':'النقشة','Glatze':'أصلع','Kurz':'قصير','Lang':'طويل','Irokese':'عرف','Locken':'مجعد','Zopf':'ضفيرة','Kein Hut':'بدون قبعة','Kappe':'كاسكيتة','Helm':'خوذة','Krone':'تاج','Kopfhörer':'سماعات','Ohne':'بدون','Streifen':'خطوط','Stern':'نجمة','Herz':'قلب','Blitz':'برق','Gürtel':'حزام','Kaufen':'اشتري','🎁 Tagesgeschenk +50':'🎁 هدية اليوم +50','Map-Bauer unterstützen':'ادعم صاحب الماب','🪙 10 geben':'🪙 انطي 10'};
+for(const[k,v]of Object.entries(ar))if(!KD[k])KD[k]=[k,v];
 })();
 </script>
 </body>
